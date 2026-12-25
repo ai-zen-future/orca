@@ -12,6 +12,9 @@ import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/
 import { toast } from 'sonner'
 import { FAILED_DRAFT_TOAST_ACTION_CLASS } from './diff-comment-draft-submit'
 import { installOpenDraftAddReviewNoteGuard } from '../editor/commands/editor-shortcuts'
+import { NativeChatDictationButton } from '../native-chat/composer/controls/NativeChatDictationButton'
+import { useNativeChatDictation } from '../native-chat/composer/editor/use-native-chat-dictation'
+import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 
 export type DiffCommentDraftCardProps = {
   lineNumber: number
@@ -54,6 +57,7 @@ export function DiffCommentDraftCard({
   const imagePending = useGitHubImagePending()
   const mountedRef = useMountedRef()
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const dictation = useNativeChatDictation(textareaRef, submitting)
   const images = useGitHubTextareaImages(
     textareaRef,
     body,
@@ -142,6 +146,14 @@ export function DiffCommentDraftCard({
       if (target instanceof Element && target.closest(`.${FAILED_DRAFT_TOAST_ACTION_CLASS}`)) {
         return
       }
+      // The recording pill lives outside the card and may be pressed before any words arrive.
+      if (
+        dictation.isDictating &&
+        target instanceof Element &&
+        target.closest('[data-dictation-pill]')
+      ) {
+        return
+      }
       // Pending image markers aren't part of the draft body yet.
       if (imagePending.pendingRef.current || /\S/u.test(bodyRef.current)) {
         return
@@ -150,10 +162,10 @@ export function DiffCommentDraftCard({
     }
     document.addEventListener('mousedown', onDocumentMouseDown)
     return () => document.removeEventListener('mousedown', onDocumentMouseDown)
-  }, [imagePending.pendingRef, onCancel])
+  }, [dictation.isDictating, imagePending.pendingRef, onCancel])
 
   const handleSubmit = async (): Promise<void> => {
-    if (submitting || imagePending.pendingRef.current) {
+    if (submitting || dictation.isDictating || imagePending.pendingRef.current) {
       return
     }
     const bodyState = getCommentBodySubmitState(body)
@@ -203,7 +215,8 @@ export function DiffCommentDraftCard({
   }
 
   const field = useCommentField(body)
-  const canSubmit = !imagePending.pending && !submitting && field.canSubmit
+  const canSubmit =
+    !imagePending.pending && !submitting && !dictation.isDictating && field.canSubmit
 
   return (
     <div
@@ -245,6 +258,22 @@ export function DiffCommentDraftCard({
 
         {/* Footer */}
         <div className="orca-diff-comment-popover-footer">
+          {!dictation.dictationDisabled || dictation.isDictating ? (
+            <span className="mr-auto" {...keepFocusPressProps}>
+              <NativeChatDictationButton
+                disabled={submitting || dictation.dictationDisabled}
+                isDictating={dictation.isDictating}
+                isHoldMode={dictation.isDictationHoldMode}
+                onToggle={() => {
+                  // Keep the text target focused even when stopping with the keyboard.
+                  textareaRef.current?.focus()
+                  dictation.toggleDictation()
+                }}
+                onHoldStart={dictation.startHoldDictation}
+                onHoldEnd={dictation.stopHoldDictation}
+              />
+            </span>
+          ) : null}
           <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={submitting}>
             {t('auto.components.diff.comments.DiffCommentPopover.2b3ce6d394', 'Cancel')}
           </Button>
