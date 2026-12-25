@@ -1,10 +1,12 @@
-// #68266 QA: the Bots Hosts menu lists a computer only while it runs a bot. A pruned Bots filter left
-// naming none of those (say, only Local with no bots) read as "1 filter active" with nothing to
-// uncheck, and hid every bot of a machine paired again. So it falls back to All hosts instead.
+// #68266 QA: a pruned Bots filter naming no listed computer hides bots of a machine paired again.
+// Fall back to All hosts, but retain Local while another owned computer still runs bots.
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { isRemovedRuntimeHostId } from '../../host-catalog/removed-runtime-host-rows'
 import {
+  LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
@@ -18,17 +20,26 @@ import type { VisibleWorkspaceHostIds } from '../../../../../shared/ui-chrome/ui
 export type BotsMenuListsHost = (hostId: ExecutionHostId) => boolean
 
 /**
- * The hosts the Bots menu lists, as botSidebarHostOptions picks them: one that runs a bot or bot
- * group of this account (a shared agent's host never), a managed server's row by either of its ids.
+ * Hosts with this account's bot or group rows, including managed-server aliases and the local
+ * runtime when another computer runs bots.
  */
 export function readBotsMenuListsHost(
-  environments: readonly ManagedOrcadEnvironmentSummary[]
+  environments: readonly ManagedOrcadEnvironmentSummary[],
+  removedEnvironmentIds: ReadonlySet<string>
 ): BotsMenuListsHost {
   const running = new Set<ExecutionHostId>(
     [...readBots(), ...readBotGroups()]
       .map((owner) => owner.hostId)
       .filter((hostId) => !isSharedBotHost(hostId))
   )
+  if (
+    !isWebClientLocation() &&
+    [...running].some(
+      (id) => id !== LOCAL_EXECUTION_HOST_ID && !isRemovedRuntimeHostId(id, removedEnvironmentIds)
+    )
+  ) {
+    running.add(LOCAL_EXECUTION_HOST_ID)
+  }
   const sameMachine = new Map<ExecutionHostId, ExecutionHostId>()
   for (const environment of environments) {
     const targetId = getManagedOrcadSshTargetId(environment)

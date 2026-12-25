@@ -95,6 +95,6 @@ export function pruneRemovedHostFilters(
     set(hostFilter)
   }
   pruneAgentsAndBotsHostFilters(get(), removed, () =>
-    readBotsMenuListsHost(get().runtimeEnvironments ?? [])
+    readBotsMenuListsHost(get().runtimeEnvironments ?? [], removed)
   )
 }
