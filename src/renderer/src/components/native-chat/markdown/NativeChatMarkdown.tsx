@@ -59,6 +59,7 @@ import type { ChatPeople } from '#shared/connectors/slack-mention-tokens'
 import { NativeChatLinkPeekContext } from '../links/previews/native-chat-link-peek-context'
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
 import { renderNativeChatFindDrawnSource } from '../viewport/find/NativeChatFindDrawnSource'
+import { NativeChatTranscriptScrollContext } from '../viewport/scroll/native-chat-transcript-scroll-context'
 import './native-chat-markdown.css'
 
 /** Existing words stay opaque when a reply first starts growing. */
@@ -186,6 +187,39 @@ function nativeChatHeading(
   )
 }
 
+// A native disclosure grows the transcript on the browser's default click action.
+const NativeChatMarkdownSummary: CommentMarkdownExtension['components']['summary'] = ({
+  node: _node,
+  onClick,
+  ...props
+}) => {
+  const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
+  return (
+    <summary
+      {...props}
+      onClick={(event) => {
+        onClick?.(event)
+        const details = event.currentTarget.parentElement
+        if (
+          transcriptScroll &&
+          !event.defaultPrevented &&
+          event.button === 0 &&
+          details instanceof HTMLDetailsElement &&
+          !details.open &&
+          details.querySelector(':scope > summary') === event.currentTarget &&
+          event.target instanceof Element &&
+          !event.target.closest(
+            'a[href],button,input,select,textarea,label,audio[controls],video[controls],[contenteditable]:not([contenteditable="false"])'
+          )
+        ) {
+          // Let the reader keep the summary in view instead of following the new content to its end.
+          transcriptScroll.readerLeavesEnd()
+        }
+      }}
+    />
+  )
+}
+
 // The chat's own text blocks: list items take the paragraphs' line height (the shared comment
 // renderer gives them leading-relaxed), 10px between blocks and 3px between items at 13px.
 const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] = {
@@ -283,6 +317,7 @@ function createNativeChatImageExtension(
     components: {
       ...(documentVariant ? NATIVE_CHAT_TEXT_BLOCK_COMPONENTS : {}),
       ...base.components,
+      summary: NativeChatMarkdownSummary,
       img: ({ src, alt }) =>
         renderImages ? (
           <NativeChatDeferredMarkdownImage src={src} alt={alt} />
